@@ -1,0 +1,1315 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Team Charles 3.0 — Scorecard Dashboard</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Segoe UI', sans-serif; background: #0d1117; color: #e2e8f0; min-height: 100vh; }
+
+        .header {
+            background: linear-gradient(135deg, #161b27, #0d1117);
+            border-bottom: 1px solid #21293a;
+            padding: 13px 22px;
+            display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+        }
+        .header-left { display: flex; align-items: center; gap: 12px; }
+        .header-icon { width: 38px; height: 38px; background: linear-gradient(135deg, #3b82f6, #8b5cf6); border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 17px; }
+        .header h1 { font-size: 1rem; font-weight: 700; color: #f1f5f9; }
+        .header p { font-size: 0.68rem; color: #64748b; margin-top: 1px; }
+        .header-right { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
+        .last-upd { font-size: 0.63rem; color: #475569; }
+
+        .tab-bar { display: flex; background: #161b27; border-bottom: 1px solid #21293a; padding: 0 22px; overflow-x: auto; }
+        .tab { padding: 9px 15px; font-size: 0.76rem; font-weight: 600; color: #64748b; cursor: pointer; border-bottom: 2px solid transparent; transition: all .18s; white-space: nowrap; }
+        .tab:hover { color: #94a3b8; }
+        .tab.active { color: #3b82f6; border-bottom-color: #3b82f6; }
+
+        .container { padding: 15px 22px; max-width: 1440px; margin: 0 auto; }
+        .pane { display: none; }
+        .pane.active { display: block; }
+
+        .btn { padding: 6px 13px; border-radius: 7px; border: none; cursor: pointer; font-size: 0.74rem; font-weight: 600; transition: all .18s; white-space: nowrap; }
+        .btn-primary { background: linear-gradient(135deg, #3b82f6, #2563eb); color: #fff; }
+        .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(59,130,246,.4); }
+        .btn-ghost { background: #161b27; color: #94a3b8; border: 1px solid #2d3748; }
+        .btn-ghost:hover { background: #21293a; color: #e2e8f0; }
+        .btn-sm { padding: 5px 10px; font-size: 0.68rem; }
+
+        .card { background: #161b27; border: 1px solid #21293a; border-radius: 12px; padding: 15px; }
+        .card-title { font-size: 0.63rem; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 12px; }
+
+        .stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 11px; margin-bottom: 14px; }
+        .stat-card { background: #161b27; border: 1px solid #21293a; border-radius: 11px; padding: 13px 13px 10px; position: relative; overflow: hidden; }
+        .stat-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; }
+        .stat-card.blue::before   { background: linear-gradient(90deg,#3b82f6,#60a5fa); }
+        .stat-card.red::before    { background: linear-gradient(90deg,#ef4444,#f87171); }
+        .stat-card.purple::before { background: linear-gradient(90deg,#8b5cf6,#a78bfa); }
+        .stat-card.orange::before { background: linear-gradient(90deg,#f59e0b,#fbbf24); }
+        .stat-card.green::before  { background: linear-gradient(90deg,#10b981,#34d399); }
+        .stat-card.teal::before   { background: linear-gradient(90deg,#06b6d4,#22d3ee); }
+        .stat-label { font-size: 0.6rem; color: #475569; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 5px; }
+        .stat-value { font-size: 1.5rem; font-weight: 800; color: #f1f5f9; line-height: 1; }
+        .stat-sub   { font-size: 0.62rem; color: #64748b; margin-top: 3px; }
+
+        .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+        @media (max-width: 860px) { .two-col { grid-template-columns: 1fr; } }
+        .chart-wrap { position: relative; height: 230px; }
+
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.76rem; }
+        th { text-align: left; padding: 7px 10px; background: #0d1117; color: #475569; font-size: 0.6rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; border-bottom: 1px solid #21293a; white-space: nowrap; }
+        td { padding: 7px 10px; border-bottom: 1px solid #1a2030; color: #cbd5e1; }
+        tbody tr:hover td { background: rgba(59,130,246,.04); }
+        tbody tr:last-child td { border-bottom: none; }
+
+        /* Pass/Fail badges */
+        .pf-pass { display: inline-flex; align-items: center; justify-content: center; padding: 2px 10px; border-radius: 5px; font-size: 0.72rem; font-weight: 800; background: rgba(16,185,129,.15); color: #34d399; border: 1px solid rgba(16,185,129,.3); }
+        .pf-fail { display: inline-flex; align-items: center; justify-content: center; padding: 2px 10px; border-radius: 5px; font-size: 0.72rem; font-weight: 800; background: rgba(239,68,68,.15); color: #f87171; border: 1px solid rgba(239,68,68,.3); }
+
+        .score-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 52px; padding: 2px 7px; border-radius: 5px; font-size: 0.72rem; font-weight: 800; }
+        .score-excellent { background: rgba(16,185,129,.15); color: #34d399; border: 1px solid rgba(16,185,129,.3); }
+        .score-good      { background: rgba(59,130,246,.15);  color: #60a5fa; border: 1px solid rgba(59,130,246,.3); }
+        .score-average   { background: rgba(245,158,11,.15);  color: #fbbf24; border: 1px solid rgba(245,158,11,.3); }
+        .score-poor      { background: rgba(239,68,68,.15);   color: #f87171; border: 1px solid rgba(239,68,68,.3); }
+
+        .rank-badge { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; font-size: 0.62rem; font-weight: 800; flex-shrink: 0; }
+        .rank-1 { background: rgba(251,191,36,.2); color: #fbbf24; border: 1px solid rgba(251,191,36,.4); }
+        .rank-2 { background: rgba(148,163,184,.2); color: #94a3b8; border: 1px solid rgba(148,163,184,.4); }
+        .rank-3 { background: rgba(180,83,9,.2); color: #d97706; border: 1px solid rgba(180,83,9,.4); }
+        .rank-n { background: rgba(71,85,105,.15); color: #64748b; border: 1px solid rgba(71,85,105,.3); }
+
+        .scorecard-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin-bottom: 14px; }
+        .sc-card { background: #161b27; border: 1px solid #21293a; border-radius: 12px; padding: 14px; position: relative; overflow: hidden; }
+        .sc-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; }
+        .sc-name { font-size: 0.85rem; font-weight: 700; color: #f1f5f9; }
+        .sc-lob { font-size: 0.62rem; color: #64748b; margin-top: 2px; }
+        .sc-overall { font-size: 1.5rem; font-weight: 800; }
+        .sc-kpis { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7px; margin-top: 9px; }
+        .sc-kpi { background: #0d1117; border-radius: 7px; padding: 7px 8px; }
+        .sc-kpi-label { font-size: 0.57rem; color: #475569; text-transform: uppercase; letter-spacing: .05em; margin-bottom: 2px; }
+        .sc-kpi-val { font-size: 0.8rem; font-weight: 700; }
+        .sc-kpi-att { font-size: 0.6rem; color: #64748b; margin-top: 1px; }
+        .sc-prog { margin-top: 8px; height: 4px; background: #21293a; border-radius: 2px; }
+        .sc-prog-fill { height: 100%; border-radius: 2px; }
+
+        textarea {
+            width: 100%; background: #0d1117; border: 1px solid #2d3748; border-radius: 8px;
+            padding: 10px 12px; color: #e2e8f0; font-family: 'Courier New', monospace;
+            font-size: 0.74rem; line-height: 1.5; resize: vertical; outline: none;
+            transition: border-color .2s; min-height: 90px;
+        }
+        textarea:focus { border-color: #3b82f6; }
+        textarea::placeholder { color: #334155; }
+        .col-info { font-size: 0.65rem; color: #475569; margin-top: 4px; }
+
+        .info-box { background: rgba(59,130,246,.07); border: 1px solid rgba(59,130,246,.18); border-radius: 7px; padding: 8px 12px; font-size: 0.7rem; color: #93c5fd; margin-bottom: 12px; line-height: 1.6; }
+        .formula-box { background: rgba(139,92,246,.07); border: 1px solid rgba(139,92,246,.18); border-radius: 7px; padding: 8px 12px; font-size: 0.68rem; color: #c4b5fd; margin-bottom: 12px; line-height: 1.7; }
+        .share-box { background: rgba(16,185,129,.07); border: 1px solid rgba(16,185,129,.2); border-radius: 8px; padding: 12px 14px; font-size: 0.72rem; color: #6ee7b7; margin-bottom: 14px; line-height: 1.8; }
+
+        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.75); z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 20px; }
+        .modal-overlay.hidden { display: none; }
+        .modal { background: #161b27; border: 1px solid #21293a; border-radius: 14px; padding: 22px; max-width: 720px; width: 100%; max-height: 90vh; overflow-y: auto; }
+        .modal h2 { font-size: 0.95rem; font-weight: 700; color: #f1f5f9; margin-bottom: 14px; }
+        .modal-footer { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
+        .field { display: flex; flex-direction: column; gap: 4px; }
+        .field label { font-size: 0.65rem; color: #64748b; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+        .field input, .field select { background: #0d1117; border: 1px solid #2d3748; border-radius: 7px; padding: 7px 10px; color: #e2e8f0; font-size: 0.8rem; outline: none; transition: border-color .2s; }
+        .field input:focus, .field select:focus { border-color: #3b82f6; }
+        .field select option { background: #161b27; }
+        hr.divider { border: none; border-top: 1px solid #21293a; margin: 10px 0; }
+
+        .paste-tabs { display: flex; gap: 0; background: #0d1117; border-radius: 8px; padding: 3px; margin-bottom: 12px; width: fit-content; flex-wrap: wrap; }
+        .paste-tab { padding: 5px 14px; font-size: 0.72rem; font-weight: 600; color: #64748b; cursor: pointer; border-radius: 6px; transition: all .18s; }
+        .paste-tab.active { background: #161b27; color: #e2e8f0; }
+
+        .toast { position: fixed; bottom: 18px; right: 18px; background: #161b27; border: 1px solid #3b82f6; border-radius: 9px; padding: 10px 15px; color: #e2e8f0; font-size: 0.78rem; z-index: 9999; transform: translateY(80px); opacity: 0; transition: all .28s; pointer-events: none; max-width: 320px; }
+        .toast.show { transform: translateY(0); opacity: 1; }
+
+        .empty { text-align: center; padding: 30px 20px; color: #334155; }
+        .empty .ico { font-size: 2.2rem; margin-bottom: 8px; }
+        .empty p { font-size: 0.8rem; }
+
+        .tag { font-size: 0.56rem; padding: 1px 5px; border-radius: 9px; margin-left: 3px; vertical-align: middle; font-weight: 700; }
+        .tag-proj { background: rgba(139,92,246,.15); color: #a78bfa; }
+        .tag-curr { background: rgba(59,130,246,.15); color: #60a5fa; }
+
+        .sec-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px; }
+        .sec-header h3 { font-size: 0.63rem; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: .08em; }
+
+        .view-banner { background: rgba(139,92,246,.08); border: 1px solid rgba(139,92,246,.2); border-radius: 7px; padding: 7px 12px; font-size: 0.7rem; color: #c4b5fd; margin-bottom: 12px; display: flex; align-items: center; gap: 7px; }
+
+        .search-input { background: #161b27; border: 1px solid #2d3748; border-radius: 7px; padding: 5px 10px; color: #e2e8f0; font-size: 0.75rem; outline: none; width: 170px; }
+        .search-input:focus { border-color: #3b82f6; }
+
+        code { background: rgba(59,130,246,.15); padding: 1px 4px; border-radius: 3px; font-family: monospace; font-size: 0.72rem; }
+
+        .proj-note { background: rgba(139,92,246,.07); border: 1px solid rgba(139,92,246,.2); border-radius: 8px; padding: 10px 14px; font-size: 0.72rem; color: #c4b5fd; margin-bottom: 14px; line-height: 1.7; }
+        .pill { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 0.66rem; font-weight: 700; }
+        .pill-green  { background: rgba(16,185,129,.15); color: #34d399; }
+        .pill-yellow { background: rgba(245,158,11,.15);  color: #fbbf24; }
+        .pill-red    { background: rgba(239,68,68,.15);   color: #f87171; }
+        .bar-wrap { width: 68px; height: 5px; background: #21293a; border-radius: 3px; display: inline-block; vertical-align: middle; }
+        .bar-fill { height: 100%; border-radius: 3px; }
+
+        /* Pass/Fail indicator on scorecard */
+        .sc-status-pass { background: rgba(16,185,129,.15); border: 1px solid rgba(16,185,129,.3); color: #34d399; border-radius: 20px; padding: 2px 10px; font-size: 0.65rem; font-weight: 800; }
+        .sc-status-fail { background: rgba(239,68,68,.15); border: 1px solid rgba(239,68,68,.3); color: #f87171; border-radius: 20px; padding: 2px 10px; font-size: 0.65rem; font-weight: 800; }
+    </style>
+
+    <script>
+      
+      const files = {
+        
+      }
+    
+
+
+      window.fs = {}
+      window.fs.readFile = (fileName) => {
+        // return array buffer
+        return new Promise((resolve) => {
+          const content = files[fileName]
+          const decoded = atob(content)
+          const arr = new Uint8Array(decoded.length)
+          for (let i = 0; i < decoded.length; i++) {
+            arr[i] = decoded.charCodeAt(i)
+          }
+          resolve(arr)
+        })
+      }
+
+      // stub out window.user.get, window.db.get and window.db.set so that it works when you download the html doc
+      window.db = {}
+      window.db.get = (key) => {
+        // use localStorage to store the artifact
+        const value = localStorage.getItem(key)
+        if (value) {
+          return JSON.parse(value)
+        }
+
+        return null
+      }
+
+      window.db.set = (key, value) => {
+        // use localStorage to store the artifact
+        localStorage.setItem(key, JSON.stringify(value))
+      }
+
+      window.user = {}
+      window.user.get = () => {
+        return {
+          userId: "user-id-placeholder",
+          email: "placeholder@test.com"
+        }
+      }
+
+    </script>
+    </head>
+<body>
+
+<div class="header">
+    <div class="header-left">
+        <div class="header-icon">📊</div>
+        <div>
+            <h1>Team Charles 3.0 — Scorecard Dashboard</h1>
+            <p id="headerSub">April 2026 · Loading...</p>
+        </div>
+    </div>
+    <div class="header-right">
+        <span class="last-upd" id="lastUpd"></span>
+        <button class="btn btn-ghost btn-sm" onclick="toggleMode()" id="modeBtn">👁️ View Mode</button>
+        <button class="btn btn-primary btn-sm" id="adminBtn" onclick="openDataModal()" style="display:none">📋 Update Data</button>
+    </div>
+</div>
+
+<div class="tab-bar">
+    <div class="tab active" onclick="switchTab('overview')" id="tab-overview">📊 Overview</div>
+    <div class="tab" onclick="switchTab('scorecards')" id="tab-scorecards">🏆 Scorecards</div>
+    <div class="tab" onclick="switchTab('projected')" id="tab-projected">📅 Projected Absenteeism</div>
+    <div class="tab" onclick="switchTab('howto')" id="tab-howto">ℹ️ How to Share</div>
+</div>
+
+<!-- OVERVIEW -->
+<div class="pane active" id="pane-overview">
+<div class="container">
+    <div class="view-banner" id="viewBanner" style="display:none">👁️ <strong>View Mode</strong> — Read-only. Contact your team leader to update data.</div>
+    <div class="stats-row" id="overviewStats"></div>
+    <div class="two-col">
+        <div class="card">
+            <div class="card-title">📈 Overall Score by Employee</div>
+            <div class="chart-wrap"><canvas id="barChart"></canvas></div>
+        </div>
+        <div class="card">
+            <div class="card-title">🍩 Pass / Fail Distribution</div>
+            <div class="chart-wrap"><canvas id="doughnutChart"></canvas></div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="sec-header">
+            <h3>👥 Team Summary</h3>
+            <button class="btn btn-ghost btn-sm" onclick="exportCSV()">⬇️ Export CSV</button>
+        </div>
+        <div class="formula-box">
+            📐 <strong>Scoring Formulas:</strong><br>
+            <strong>Absenteeism</strong>: Att = 120% − (Current% × (20% ÷ Goal%)). Floor 0%, Cap 120%. Wt = Att × 20%<br>
+            <strong>AHT</strong>: Att = Goal ÷ Actual × 100, cap 120%. No data → 0%. Wt = Att × 40%<br>
+            <strong>QA</strong>: Att = 120% − ((100−Actual) × (20% ÷ (100−Goal))). Floor 0%, Cap 120%. Wt = Att × 40%<br>
+            <strong>Pass</strong> = Overall Score ≥ 100% &nbsp;|&nbsp; <strong>Fail</strong> = Overall Score &lt; 100%
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Rank</th><th>Employee</th><th>LOB</th>
+                        <th>Abs % <span class="tag tag-curr">current</span></th>
+                        <th>Abs Att</th><th>Abs Wt</th>
+                        <th>AHT</th><th>AHT Goal</th><th>AHT Att</th><th>AHT Wt</th>
+                        <th>QA</th><th>QA Att</th><th>QA Wt</th>
+                        <th>Overall Score</th><th>Status</th>
+                    </tr>
+                </thead>
+                <tbody id="overviewTable"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</div>
+
+<!-- SCORECARDS -->
+<div class="pane" id="pane-scorecards">
+<div class="container">
+    <div class="sec-header">
+        <h3>🏆 Individual Scorecards</h3>
+        <input class="search-input" type="text" id="searchEmp" placeholder="Search employee..." oninput="renderScorecards()">
+    </div>
+    <div class="info-box">
+        💡 Scores are based on <strong>current absenteeism %</strong> (elapsed workdays so far). <strong>Pass = ≥100%</strong> overall score. <strong>Fail = below 100%</strong>.
+    </div>
+    <div class="scorecard-grid" id="scorecardGrid"></div>
+</div>
+</div>
+
+<!-- PROJECTED ABSENTEEISM -->
+<div class="pane" id="pane-projected">
+<div class="container">
+    <div class="proj-note">
+        🔮 <strong>Projected Absenteeism</strong> = (Absent Days + Tardy÷480 + Undertime÷480) ÷ Total Scheduled Days × 100.<br>
+        Assumes <strong>zero absences for all remaining workdays</strong> — best possible outcome.<br>
+        Goal: stay <strong>below 5%</strong> by end of month. This tab is <em>informational only</em> and does NOT affect scorecard scores.
+    </div>
+    <div class="stats-row" id="projStats"></div>
+    <div class="two-col">
+        <div class="card">
+            <div class="card-title">📈 Current vs Best-Case EOMonth Absenteeism</div>
+            <div class="chart-wrap"><canvas id="projBarChart"></canvas></div>
+        </div>
+        <div class="card">
+            <div class="card-title">🍩 Risk Distribution (Best-Case)</div>
+            <div class="chart-wrap"><canvas id="projDonutChart"></canvas></div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="sec-header">
+            <h3>📅 Projected Absenteeism Detail</h3>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>#</th><th>Employee</th><th>Sched Days</th><th>Elapsed</th>
+                        <th>Absent Days</th><th>Tardy (min)</th><th>Undertime (min)</th>
+                        <th>Current % <span class="tag tag-curr">now</span></th>
+                        <th>Best-Case EOMonth % <span class="tag tag-proj">if 0 remain</span></th>
+                        <th>Trend</th><th>Risk</th>
+                    </tr>
+                </thead>
+                <tbody id="projTable"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</div>
+
+<!-- HOW TO SHARE -->
+<div class="pane" id="pane-howto">
+<div class="container">
+    <div class="card" style="margin-bottom:14px;">
+        <div class="card-title">ℹ️ How to Share This Dashboard</div>
+        <div class="share-box">
+            <strong>✅ This dashboard is already shareable!</strong> Here's how it works:<br><br>
+            <strong>1. Share the link</strong> — Copy the URL of this page and send it to your team members. Anyone with the link can view the dashboard.<br><br>
+            <strong>2. View Mode (Default)</strong> — When team members open the link, they see the dashboard in <strong>👁️ View Mode</strong> by default. They can see all scores, charts, and projections but <strong>cannot edit anything</strong>.<br><br>
+            <strong>3. Admin Mode (You only)</strong> — Click <strong>"👁️ View Mode"</strong> button in the top-right to toggle to Admin Mode. Only you need to do this to update data. Team members don't need to touch this.<br><br>
+            <strong>4. Live Updates</strong> — The dashboard auto-refreshes every 5 seconds. When you update data in Admin Mode, your team members will see the changes automatically within seconds.<br><br>
+            <strong>5. Data Persistence</strong> — All data is saved to a shared database. It persists across sessions — your team can close and reopen the link anytime and see the latest data.
+        </div>
+        <div class="info-box" style="margin-bottom:0;">
+            💡 <strong>Tip:</strong> Bookmark this page for quick access. You can also share it via messaging apps, email, or any link-sharing method. No login required for team members to view.
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-title">🔐 Admin vs View Mode Summary</div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th>Feature</th><th>View Mode (Team)</th><th>Admin Mode (You)</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>See all scores & charts</td><td style="color:#34d399;">✅ Yes</td><td style="color:#34d399;">✅ Yes</td></tr>
+                    <tr><td>See individual scorecards</td><td style="color:#34d399;">✅ Yes</td><td style="color:#34d399;">✅ Yes</td></tr>
+                    <tr><td>See projected absenteeism</td><td style="color:#34d399;">✅ Yes</td><td style="color:#34d399;">✅ Yes</td></tr>
+                    <tr><td>Export CSV</td><td style="color:#34d399;">✅ Yes</td><td style="color:#34d399;">✅ Yes</td></tr>
+                    <tr><td>Update Data (paste)</td><td style="color:#f87171;">❌ No</td><td style="color:#34d399;">✅ Yes</td></tr>
+                    <tr><td>Change config (workdays, goals)</td><td style="color:#f87171;">❌ No</td><td style="color:#34d399;">✅ Yes</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</div>
+
+<!-- DATA MODAL -->
+<div class="modal-overlay hidden" id="dataModal">
+    <div class="modal">
+        <h2>📋 Update Team Data</h2>
+
+        <div class="paste-tabs">
+            <div class="paste-tab active" onclick="switchPasteTab('abs')" id="ptab-abs">📅 Absenteeism</div>
+            <div class="paste-tab" onclick="switchPasteTab('aht')" id="ptab-aht">⏱️ AHT</div>
+            <div class="paste-tab" onclick="switchPasteTab('qa')" id="ptab-qa">✅ QA</div>
+            <div class="paste-tab" onclick="switchPasteTab('config')" id="ptab-config">⚙️ Config</div>
+        </div>
+
+        <!-- Absenteeism -->
+        <div id="ppane-abs">
+            <div class="info-box">
+                📌 Paste daily absenteeism raw data (include headers). Only <strong>April</strong> rows processed.<br>
+                Required: <code>Date</code> <code>Complete_Name</code> <code>Absence%</code> <code>Tardy in Minutes</code> <code>Undertime in Minutes</code>
+            </div>
+            <textarea id="absText" placeholder="Paste absenteeism data here (Ctrl+V)..." oninput="previewAbs()"></textarea>
+            <div class="col-info" id="absInfo"></div>
+        </div>
+
+        <!-- AHT -->
+        <div id="ppane-aht" style="display:none">
+            <div class="info-box">
+                📌 Paste AHT pivot data (include headers). One row per employee. Grand Total row ignored.<br>
+                Required: <code>WDID</code> <code>AGENT EMAIL</code> <code>AHT in Min</code>
+            </div>
+            <textarea id="ahtText" placeholder="Paste AHT pivot data here (Ctrl+V)..." oninput="previewAHT()"></textarea>
+            <div class="col-info" id="ahtInfo"></div>
+        </div>
+
+        <!-- QA -->
+        <div id="ppane-qa" style="display:none">
+            <div class="info-box">
+                📌 Paste QA raw evaluation data (include headers). Only <strong>April 2026</strong> rows used. Scores averaged per agent.<br>
+                Required: <code>Evaluation Date</code> <code>Agent</code> <code>Score</code>
+            </div>
+            <textarea id="qaText" placeholder="Paste QA evaluation data here (Ctrl+V)..." oninput="previewQA()"></textarea>
+            <div class="col-info" id="qaInfo"></div>
+        </div>
+
+        <!-- Config -->
+        <div id="ppane-config" style="display:none">
+            <div class="formula-box">
+                📐 <strong>All Scoring Formulas:</strong><br>
+                <strong>Absenteeism</strong>: Att = 120% − (Current% × (20% ÷ Goal%)). Floor 0%, Cap 120%. Wt = Att × 20%<br>
+                &nbsp;&nbsp;→ 0% absent = 120% att | At goal (5%) = 20% att | Above 30% = 0% att<br>
+                <strong>AHT</strong>: Att = Goal ÷ Actual × 100, cap 120%. No data → 0%. Wt = Att × 40%<br>
+                <strong>QA</strong>: Att = 120% − ((100−Actual) × (20% ÷ (100−Goal))). Floor 0%, Cap 120%. Wt = Att × 40%<br>
+                &nbsp;&nbsp;→ 100% QA = 120% att | At goal (95%) = 100% att<br>
+                <strong>Overall</strong> = Abs Wt + AHT Wt + QA Wt, capped at 120%<br>
+                <strong>Pass</strong> = Overall ≥ 100% | <strong>Fail</strong> = Overall &lt; 100%
+            </div>
+            <div class="form-grid">
+                <div class="field"><label>Period Label</label><input type="text" id="cfgPeriod" value="April 2026"></div>
+                <div class="field"><label>Total Workdays This Month</label><input type="number" id="cfgTotal" value="23" min="1" max="31"></div>
+                <div class="field"><label>Elapsed Workdays So Far</label><input type="number" id="cfgElapsed" value="7" min="1" max="31"></div>
+                <div class="field"><label>Absenteeism Goal (%)</label><input type="number" id="cfgAbsGoal" value="5" min="0" max="100" step="0.5"></div>
+                <div class="field"><label>QA Goal (%)</label><input type="number" id="cfgQAGoal" value="95" min="0" max="100"></div>
+            </div>
+        </div>
+
+        <div class="modal-footer">
+            <button class="btn btn-ghost" onclick="closeDataModal()">Cancel</button>
+            <button class="btn btn-primary" onclick="importAndSave()">💾 Import & Save</button>
+        </div>
+    </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ═══════════════════════════════════════════════════════
+   CONSTANTS & ROSTER
+═══════════════════════════════════════════════════════ */
+const DB_KEY = 'tc30_v7_dashboard';
+const WEIGHTS = { abs: 0.20, aht: 0.40, qa: 0.40 };
+const MAX_ATT = 1.20;
+const PASS_THRESHOLD = 100; // ≥100% = Pass
+
+const ROSTER = [
+    { id:'10325928', name:'Habana, Emmanuel',       lob:'Fraud DX Time-Based Batch Reviews',    ahtGoal:9.0 },
+    { id:'10245803', name:'Baclayon, Kristine',     lob:'Fraud DX Non Time-Based Delivery Web', ahtGoal:3.5 },
+    { id:'10167385', name:'Famoso, Melanie',         lob:'Fraud DX Non Time-Based Delivery Web', ahtGoal:3.5 },
+    { id:'10302655', name:'Roque, Erwilrey',         lob:'Fraud DX Non Time-Based Delivery Web', ahtGoal:3.5 },
+    { id:'10302772', name:'Villa, Houdymaine',       lob:'Fraud DX Non Time-Based Delivery Web', ahtGoal:3.5 },
+    { id:'10302778', name:'Mendoza, Ginalyn',        lob:'Fraud DX Time-Based Delivery Web',     ahtGoal:2.5 },
+    { id:'10302627', name:'Tuazon, Princess Eulene', lob:'Fraud DX Time-Based Delivery Web',     ahtGoal:2.5 },
+    { id:'10303215', name:'Portugana, Abigail',      lob:'Fraud DX Time-Based Delivery Web',     ahtGoal:2.5 },
+    { id:'10303219', name:'Talunay, Kimberly Anne',  lob:'Fraud DX Time-Based Delivery Web',     ahtGoal:2.5 },
+    { id:'10233988', name:'Belano, John Ranel',      lob:'Fraud CX Holding Tank',                ahtGoal:2.5 },
+    { id:'10325864', name:'Capalad, Jerome',         lob:'Fraud CX Holding Tank',                ahtGoal:2.5 },
+    { id:'10325929', name:'De Leon, Keyceelyn',      lob:'Fraud CX Holding Tank',                ahtGoal:2.5 },
+    { id:'10325860', name:'Dela Cruz, Reggie',       lob:'Fraud CX Holding Tank',                ahtGoal:2.5 },
+    { id:'10325215', name:'Libradilla, Keiza',       lob:'Fraud CX Holding Tank',                ahtGoal:2.5 },
+    { id:'10325067', name:'Marquez, Evelyn',         lob:'Fraud CX Holding Tank',                ahtGoal:2.5 },
+    { id:'10324009', name:'Absalon, Jehan Alexis',   lob:'Fraud CX Holding Tank',                ahtGoal:2.5 },
+];
+
+const BY_ID = {};
+const BY_NAME_LOWER = {};
+const BY_FNAME_LOWER = {};
+
+ROSTER.forEach(r => {
+    BY_ID[r.id] = r;
+    BY_NAME_LOWER[r.name.toLowerCase()] = r;
+    const parts = r.name.split(',').map(s => s.trim());
+    if (parts.length >= 2) {
+        const fl = (parts[1] + ' ' + parts[0]).toLowerCase();
+        BY_FNAME_LOWER[fl] = r;
+        const fw = parts[1].split(' ')[0];
+        BY_FNAME_LOWER[(fw + ' ' + parts[0]).toLowerCase()] = r;
+    }
+});
+
+const EMAIL_MAP = {
+    'abigail.portugana@telusinternational.com': '10303215',
+    'emmanuel.habana@telusinternational.com':   '10325928',
+    'erwilrey.roque@telusinternational.com':    '10302655',
+    'evelyn.marquez01@telusinternational.com':  '10325067',
+    'ginalyn.mendoza@telusinternational.com':   '10302778',
+    'houdymaine.villa@telusinternational.com':  '10302772',
+    'jehan.absalon@telusinternational.com':     '10324009',
+    'jerome.capalad@telusinternational.com':    '10325864',
+    'john.belano@telusinternational.com':       '10233988',
+    'keiza.libradilla@telusinternational.com':  '10325215',
+    'keyceelyn.deleon@telusinternational.com':  '10325929',
+    'kimberly.talunay@telusinternational.com':  '10303219',
+    'kristine.baclayon@telusinternational.com': '10245803',
+    'melanie.famoso@telusinternational.com':    '10167385',
+    'princess.tuazon@telusinternational.com':   '10302627',
+    'reggie.delacruz@telusinternational.com':   '10325860',
+};
+
+let dashData = null;
+let isAdmin = false;
+let currentTab = 'overview';
+let charts = {};
+
+/* ═══════════════════════════════════════════════════════
+   SCORING FORMULAS
+   
+   ABSENTEEISM (lower is better):
+   Att = 120% - (CurrentAbsPct × (20% / Goal%))
+   Floor 0%, Cap 120%
+   
+   AHT (lower is better):
+   Att = Goal / Actual, cap 120%, floor 0%
+   No data → 0%
+   
+   QA (higher is better):
+   Att = 120% - ((100 - Actual) × (20% / (100 - Goal)))
+   Floor 0%, Cap 120%
+   No data → 0%
+   
+   PASS = Overall ≥ 100% | FAIL = Overall < 100%
+═══════════════════════════════════════════════════════ */
+
+function calcAbsAtt(curAbsPct, absGoal) {
+    if (curAbsPct <= 0) return MAX_ATT;
+    const rate = 0.20 / absGoal;
+    const att = 1.20 - (curAbsPct * rate);
+    return Math.max(0, Math.min(att, MAX_ATT));
+}
+
+function calcAHTAtt(actual, goal) {
+    if (actual == null || actual <= 0) return 0;
+    const att = goal / actual;
+    return Math.max(0, Math.min(att, MAX_ATT));
+}
+
+function calcQAAtt(qa, qaGoal) {
+    if (qa == null) return 0;
+    const rate = 0.20 / (100 - qaGoal);
+    const att = 1.20 - ((100 - qa) * rate);
+    return Math.max(0, Math.min(att, MAX_ATT));
+}
+
+function calcWeighted(absAtt, ahtAtt, qaAtt) {
+    const absScore = absAtt * WEIGHTS.abs * 100;
+    const ahtScore = ahtAtt * WEIGHTS.aht * 100;
+    const qaScore  = qaAtt  * WEIGHTS.qa  * 100;
+    const total = Math.min(absScore + ahtScore + qaScore, 120);
+    return { absScore, ahtScore, qaScore, total };
+}
+
+function calcCurrentAbs(emp, cfg) {
+    const te = (emp.tardyMins || 0) / 480 + (emp.undertimeMins || 0) / 480;
+    const total = (emp.absentDays || 0) + te;
+    const elapsed = emp.elapsedDays || cfg.elapsedWorkdays || 7;
+    return elapsed > 0 ? (total / elapsed) * 100 : 0;
+}
+
+function calcBestCaseAbs(emp, cfg) {
+    const te = (emp.tardyMins || 0) / 480 + (emp.undertimeMins || 0) / 480;
+    const total = (emp.absentDays || 0) + te;
+    const sched = cfg.totalWorkdays || 23;
+    return sched > 0 ? (total / sched) * 100 : 0;
+}
+
+function isPassing(total) { return total >= PASS_THRESHOLD; }
+
+function scoreColor(s) {
+    if (s >= 110) return '#34d399';
+    if (s >= 100) return '#60a5fa';
+    if (s >= 80)  return '#fbbf24';
+    return '#f87171';
+}
+
+function absColorFn(pct, goal) {
+    if (pct <= 0)         return '#34d399';
+    if (pct < goal * 0.5) return '#34d399';
+    if (pct < goal)       return '#fbbf24';
+    return '#f87171';
+}
+
+/* ═══════════════════════════════════════════════════════
+   DATA MANAGEMENT
+═══════════════════════════════════════════════════════ */
+function defaultData() {
+    const employees = {};
+    ROSTER.forEach(r => {
+        employees[r.id] = {
+            id: r.id, name: r.name, lob: r.lob, ahtGoal: r.ahtGoal,
+            absentDays: 0, tardyMins: 0, undertimeMins: 0, elapsedDays: 0,
+            ahtActual: null, qaActual: null,
+        };
+    });
+    return {
+        period: 'April 2026',
+        lastUpdated: null,
+        cfg: { totalWorkdays: 23, elapsedWorkdays: 7, absGoal: 5, qaGoal: 95 },
+        employees,
+    };
+}
+
+async function loadData() {
+    try {
+        const saved = await window.db.get(DB_KEY);
+        if (saved && saved.employees) {
+            dashData = saved;
+            ROSTER.forEach(r => {
+                if (!dashData.employees[r.id]) {
+                    dashData.employees[r.id] = {
+                        id: r.id, name: r.name, lob: r.lob, ahtGoal: r.ahtGoal,
+                        absentDays: 0, tardyMins: 0, undertimeMins: 0, elapsedDays: 0,
+                        ahtActual: null, qaActual: null,
+                    };
+                }
+            });
+        } else {
+            dashData = defaultData();
+        }
+    } catch(e) {
+        dashData = defaultData();
+    }
+    updateHeader();
+    renderAll();
+}
+
+async function saveData() {
+    dashData.lastUpdated = new Date().toISOString();
+    try {
+        await window.db.set(DB_KEY, dashData);
+        updateHeader();
+        toast('💾 Saved successfully!');
+    } catch(e) {
+        toast('❌ Save failed. Please try again.');
+    }
+}
+
+function updateHeader() {
+    document.getElementById('headerSub').textContent = `${dashData.period || 'April 2026'} · Team Charles 3.0`;
+    if (dashData.lastUpdated) {
+        const d = new Date(dashData.lastUpdated);
+        document.getElementById('lastUpd').textContent =
+            `Updated: ${d.toLocaleDateString()} ${d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}`;
+    }
+}
+
+/* ═══════════════════════════════════════════════════════
+   MODE & TABS
+═══════════════════════════════════════════════════════ */
+function toggleMode() {
+    isAdmin = !isAdmin;
+    document.getElementById('modeBtn').textContent = isAdmin ? '🔒 Admin Mode' : '👁️ View Mode';
+    document.getElementById('adminBtn').style.display = isAdmin ? 'inline-flex' : 'none';
+    document.getElementById('viewBanner').style.display = isAdmin ? 'none' : 'flex';
+    toast(isAdmin ? '🔓 Admin mode enabled — you can now update data.' : '👁️ Switched to view mode.');
+    renderAll();
+}
+
+function switchTab(tab) {
+    ['overview','scorecards','projected','howto'].forEach(t => {
+        document.getElementById(`pane-${t}`).classList.toggle('active', t === tab);
+        document.getElementById(`tab-${t}`).classList.toggle('active', t === tab);
+    });
+    currentTab = tab;
+    renderAll();
+}
+
+/* ═══════════════════════════════════════════════════════
+   RENDER
+═══════════════════════════════════════════════════════ */
+function renderAll() {
+    if (!dashData) return;
+    const emps = Object.values(dashData.employees);
+    if (currentTab === 'overview')    renderOverview(emps);
+    if (currentTab === 'scorecards')  renderScorecards();
+    if (currentTab === 'projected')   renderProjected(emps);
+    // howto tab is static
+}
+
+function getScored(emps) {
+    const cfg = dashData.cfg;
+    return emps.map(emp => {
+        const curAbs  = calcCurrentAbs(emp, cfg);
+        const bestAbs = calcBestCaseAbs(emp, cfg);
+        const absAtt  = calcAbsAtt(curAbs, cfg.absGoal || 5);
+        const ahtAtt  = calcAHTAtt(emp.ahtActual, emp.ahtGoal);
+        const qaAtt   = calcQAAtt(emp.qaActual, cfg.qaGoal || 95);
+        const { absScore, ahtScore, qaScore, total } = calcWeighted(absAtt, ahtAtt, qaAtt);
+        return { ...emp, curAbs, bestAbs, absAtt, ahtAtt, qaAtt, absScore, ahtScore, qaScore, total };
+    }).sort((a, b) => b.total - a.total);
+}
+
+/* ═══ OVERVIEW ═══ */
+function renderOverview(emps) {
+    const scored = getScored(emps);
+    const cfg = dashData.cfg;
+    const n = scored.length;
+    const avgScore = scored.reduce((s, e) => s + e.total, 0) / n;
+    const passing  = scored.filter(e => isPassing(e.total)).length;
+    const failing  = scored.filter(e => !isPassing(e.total)).length;
+    const avgAbs   = scored.reduce((s, e) => s + e.curAbs, 0) / n;
+
+    document.getElementById('overviewStats').innerHTML = `
+        <div class="stat-card blue"><div class="stat-label">Team Members</div><div class="stat-value">${n}</div><div class="stat-sub">Active this month</div></div>
+        <div class="stat-card green"><div class="stat-label">Avg Overall Score</div><div class="stat-value">${avgScore.toFixed(1)}%</div><div class="stat-sub">Team average</div></div>
+        <div class="stat-card purple"><div class="stat-label">Passing (≥100%)</div><div class="stat-value">${passing}</div><div class="stat-sub">On track</div></div>
+        <div class="stat-card red"><div class="stat-label">Failing (&lt;100%)</div><div class="stat-value">${failing}</div><div class="stat-sub">Needs attention</div></div>
+        <div class="stat-card orange"><div class="stat-label">Avg Absenteeism</div><div class="stat-value">${avgAbs.toFixed(2)}%</div><div class="stat-sub">Current (elapsed days)</div></div>
+        <div class="stat-card teal"><div class="stat-label">Elapsed Workdays</div><div class="stat-value">${cfg.elapsedWorkdays||7}</div><div class="stat-sub">of ${cfg.totalWorkdays||23} total</div></div>
+    `;
+
+    const rows = scored.map((emp, i) => {
+        const rank = i + 1;
+        const rc = rank===1?'rank-1':rank===2?'rank-2':rank===3?'rank-3':'rank-n';
+        const col = scoreColor(emp.total);
+        const pass = isPassing(emp.total);
+        const absPctCol = absColorFn(emp.curAbs, cfg.absGoal || 5);
+        const ahtCol = emp.ahtActual == null ? '#475569' : (emp.ahtAtt >= 1 ? '#34d399' : '#f87171');
+        const qaCol  = emp.qaActual == null ? '#475569' : (emp.qaActual >= (cfg.qaGoal||95) ? '#34d399' : '#f87171');
+        return `<tr>
+            <td><span class="rank-badge ${rc}">${rank}</span></td>
+            <td style="font-weight:600;color:#f1f5f9;">${emp.name}</td>
+            <td style="color:#64748b;font-size:0.68rem;">${emp.lob.replace('Fraud ','')}</td>
+            <td style="color:${absPctCol};font-weight:600;">${emp.curAbs.toFixed(2)}%</td>
+            <td>${(emp.absAtt*100).toFixed(1)}%</td>
+            <td style="color:#94a3b8;">${emp.absScore.toFixed(2)}%</td>
+            <td style="color:${ahtCol};">${emp.ahtActual != null ? emp.ahtActual.toFixed(3) : '<span style="color:#475569">—</span>'}</td>
+            <td style="color:#64748b;">${emp.ahtGoal}</td>
+            <td>${(emp.ahtAtt*100).toFixed(1)}%</td>
+            <td style="color:#94a3b8;">${emp.ahtScore.toFixed(2)}%</td>
+            <td style="color:${qaCol};">${emp.qaActual != null ? emp.qaActual.toFixed(2)+'%' : '<span style="color:#475569">—</span>'}</td>
+            <td>${(emp.qaAtt*100).toFixed(1)}%</td>
+            <td style="color:#94a3b8;">${emp.qaScore.toFixed(2)}%</td>
+            <td style="font-weight:700;color:${col};">${emp.total.toFixed(2)}%</td>
+            <td>${pass ? '<span class="pf-pass">✅ PASS</span>' : '<span class="pf-fail">❌ FAIL</span>'}</td>
+        </tr>`;
+    });
+    document.getElementById('overviewTable').innerHTML = rows.join('');
+
+    // Bar chart
+    if (charts.bar) charts.bar.destroy();
+    const bCtx = document.getElementById('barChart').getContext('2d');
+    charts.bar = new Chart(bCtx, {
+        type: 'bar',
+        data: {
+            labels: scored.map(e => e.name.split(',')[0]),
+            datasets: [{
+                label: 'Overall Score %',
+                data: scored.map(e => parseFloat(e.total.toFixed(2))),
+                backgroundColor: scored.map(e => scoreColor(e.total) + 'aa'),
+                borderColor: scored.map(e => scoreColor(e.total)),
+                borderWidth: 1.5, borderRadius: 4,
+            }]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ` ${ctx.parsed.y.toFixed(2)}%` } } },
+            scales: {
+                x: { ticks: { color: '#64748b', font: { size: 9 }, maxRotation: 40 }, grid: { color: '#21293a' } },
+                y: { ticks: { color: '#64748b', callback: v => v+'%' }, grid: { color: '#21293a' }, beginAtZero: true, max: 125 }
+            }
+        },
+        plugins: [{
+            id: 'goalLine',
+            afterDraw(chart) {
+                const { ctx, chartArea: { left, right }, scales: { y } } = chart;
+                const yPos = y.getPixelForValue(100);
+                ctx.save(); ctx.beginPath(); ctx.setLineDash([5,4]);
+                ctx.strokeStyle = '#3b82f6'; ctx.lineWidth = 1.5;
+                ctx.moveTo(left, yPos); ctx.lineTo(right, yPos); ctx.stroke();
+                ctx.fillStyle = '#3b82f6'; ctx.font = 'bold 9px Segoe UI';
+                ctx.fillText('Pass Line 100%', right - 85, yPos - 4);
+                ctx.restore();
+            }
+        }]
+    });
+
+    // Doughnut — Pass/Fail
+    if (charts.donut) charts.donut.destroy();
+    const dCtx = document.getElementById('doughnutChart').getContext('2d');
+    charts.donut = new Chart(dCtx, {
+        type: 'doughnut',
+        data: {
+            labels: ['Pass (≥100%)', 'Fail (<100%)'],
+            datasets: [{
+                data: [passing, failing],
+                backgroundColor: ['rgba(16,185,129,.7)', 'rgba(239,68,68,.7)'],
+                borderColor: ['#10b981', '#ef4444'],
+                borderWidth: 1.5, hoverOffset: 8,
+            }]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false, cutout: '60%',
+            plugins: {
+                legend: { position: 'bottom', labels: { color: '#94a3b8', font: { size: 11 }, padding: 14 } },
+                tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${ctx.parsed} member${ctx.parsed!==1?'s':''}` } }
+            }
+        }
+    });
+}
+
+/* ═══ SCORECARDS ═══ */
+function renderScorecards() {
+    const search = (document.getElementById('searchEmp')?.value || '').toLowerCase();
+    const emps = Object.values(dashData.employees)
+        .filter(e => !search || e.name.toLowerCase().includes(search));
+    const scored = getScored(emps);
+    const cfg = dashData.cfg;
+
+    if (scored.length === 0) {
+        document.getElementById('scorecardGrid').innerHTML = `<div class="empty" style="grid-column:1/-1;"><div class="ico">🔍</div><p>No employees found.</p></div>`;
+        return;
+    }
+
+    const cards = scored.map(emp => {
+        const col = scoreColor(emp.total);
+        const pass = isPassing(emp.total);
+        const absPctCol = absColorFn(emp.curAbs, cfg.absGoal || 5);
+        const ahtCol = emp.ahtActual == null ? '#475569' : (emp.ahtAtt >= 1 ? '#34d399' : '#f87171');
+        const qaCol  = emp.qaActual == null ? '#475569' : (emp.qaActual >= (cfg.qaGoal||95) ? '#34d399' : '#f87171');
+        const borderColor = pass ? '#10b981' : '#ef4444';
+
+        return `
+        <div class="sc-card">
+            <div style="position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,${borderColor},${borderColor}88);"></div>
+            <div class="sc-header">
+                <div>
+                    <div class="sc-name">${emp.name}</div>
+                    <div class="sc-lob">${emp.lob.replace('Fraud ','')}</div>
+                </div>
+                <div style="text-align:right;">
+                    <div class="sc-overall" style="color:${col};">${emp.total.toFixed(2)}%</div>
+                    <div style="margin-top:3px;">${pass ? '<span class="sc-status-pass">✅ PASS</span>' : '<span class="sc-status-fail">❌ FAIL</span>'}</div>
+                </div>
+            </div>
+            <div class="sc-kpis">
+                <div class="sc-kpi">
+                    <div class="sc-kpi-label">📅 Absenteeism</div>
+                    <div class="sc-kpi-val" style="color:${absPctCol};">${emp.curAbs.toFixed(2)}%</div>
+                    <div class="sc-kpi-att">Att: ${(emp.absAtt*100).toFixed(1)}% · Wt: ${emp.absScore.toFixed(1)}%</div>
+                </div>
+                <div class="sc-kpi">
+                    <div class="sc-kpi-label">⏱️ AHT</div>
+                    <div class="sc-kpi-val" style="color:${ahtCol};">${emp.ahtActual != null ? emp.ahtActual.toFixed(3) : '—'}</div>
+                    <div class="sc-kpi-att">Att: ${(emp.ahtAtt*100).toFixed(1)}% · Wt: ${emp.ahtScore.toFixed(1)}%</div>
+                </div>
+                <div class="sc-kpi">
+                    <div class="sc-kpi-label">✅ QA</div>
+                    <div class="sc-kpi-val" style="color:${qaCol};">${emp.qaActual != null ? emp.qaActual.toFixed(2)+'%' : '—'}</div>
+                    <div class="sc-kpi-att">Att: ${(emp.qaAtt*100).toFixed(1)}% · Wt: ${emp.qaScore.toFixed(1)}%</div>
+                </div>
+            </div>
+            <div class="sc-prog">
+                <div class="sc-prog-fill" style="width:${Math.min(emp.total,100)}%;background:${col};"></div>
+            </div>
+            <div style="display:flex;justify-content:flex-end;align-items:center;margin-top:6px;">
+                ${isAdmin ? `<button class="btn btn-ghost btn-sm" onclick="openDataModal()">✏️ Update</button>` : ''}
+            </div>
+        </div>`;
+    });
+    document.getElementById('scorecardGrid').innerHTML = cards.join('');
+}
+
+/* ═══ PROJECTED ABSENTEEISM ═══ */
+function renderProjected(emps) {
+    const cfg = dashData.cfg;
+    const absGoal = cfg.absGoal || 5;
+
+    const projData = emps.map(emp => {
+        const curAbs  = calcCurrentAbs(emp, cfg);
+        const bestAbs = calcBestCaseAbs(emp, cfg);
+        return { ...emp, curAbs, bestAbs };
+    }).sort((a, b) => b.bestAbs - a.bestAbs);
+
+    const atRisk = projData.filter(e => e.bestAbs >= absGoal).length;
+    const avgBest = projData.reduce((s, e) => s + e.bestAbs, 0) / projData.length;
+    const totalAbsDays = projData.reduce((s, e) => s + (e.absentDays || 0), 0);
+    const canReachGoal = projData.filter(e => e.bestAbs < absGoal).length;
+
+    document.getElementById('projStats').innerHTML = `
+        <div class="stat-card blue"><div class="stat-label">Team Members</div><div class="stat-value">${projData.length}</div><div class="stat-sub">Tracked</div></div>
+        <div class="stat-card orange"><div class="stat-label">Avg Best-Case %</div><div class="stat-value">${avgBest.toFixed(2)}%</div><div class="stat-sub">EOMonth projection</div></div>
+        <div class="stat-card red"><div class="stat-label">Cannot Reach Goal</div><div class="stat-value">${atRisk}</div><div class="stat-sub">≥${absGoal}% even if perfect</div></div>
+        <div class="stat-card green"><div class="stat-label">Can Reach Goal</div><div class="stat-value">${canReachGoal}</div><div class="stat-sub">Below ${absGoal}% if perfect</div></div>
+        <div class="stat-card purple"><div class="stat-label">Total Absent Days</div><div class="stat-value">${totalAbsDays}</div><div class="stat-sub">So far this month</div></div>
+        <div class="stat-card teal"><div class="stat-label">Remaining Workdays</div><div class="stat-value">${(cfg.totalWorkdays||23) - (cfg.elapsedWorkdays||7)}</div><div class="stat-sub">Days left this month</div></div>
+    `;
+
+    if (charts.projBar) charts.projBar.destroy();
+    const bCtx = document.getElementById('projBarChart').getContext('2d');
+    charts.projBar = new Chart(bCtx, {
+        type: 'bar',
+        data: {
+            labels: projData.map(e => e.name.split(',')[0]),
+            datasets: [
+                {
+                    label: 'Current %',
+                    data: projData.map(e => parseFloat(e.curAbs.toFixed(2))),
+                    backgroundColor: 'rgba(96,165,250,0.25)',
+                    borderColor: '#60a5fa',
+                    borderWidth: 1.5, borderRadius: 3,
+                },
+                {
+                    label: 'Best-Case EOMonth %',
+                    data: projData.map(e => parseFloat(e.bestAbs.toFixed(2))),
+                    backgroundColor: projData.map(e => (e.bestAbs >= absGoal ? '#ef4444' : '#10b981') + 'aa'),
+                    borderColor: projData.map(e => e.bestAbs >= absGoal ? '#ef4444' : '#10b981'),
+                    borderWidth: 1.5, borderRadius: 3,
+                }
+            ]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: {
+                legend: { display: true, labels: { color: '#94a3b8', font: { size: 10 } } },
+                tooltip: { callbacks: { label: ctx => ` ${ctx.dataset.label}: ${ctx.parsed.y.toFixed(2)}%` } }
+            },
+            scales: {
+                x: { ticks: { color: '#64748b', font: { size: 9 }, maxRotation: 40 }, grid: { color: '#21293a' } },
+                y: { ticks: { color: '#64748b', callback: v => v+'%' }, grid: { color: '#21293a' }, beginAtZero: true }
+            }
+        },
+        plugins: [{
+            id: 'goalLine',
+            afterDraw(chart) {
+                const { ctx, chartArea: { left, right }, scales: { y } } = chart;
+                const yPos = y.getPixelForValue(absGoal);
+                ctx.save(); ctx.beginPath(); ctx.setLineDash([5,4]);
+                ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1.5;
+                ctx.moveTo(left, yPos); ctx.lineTo(right, yPos); ctx.stroke();
+                ctx.fillStyle = '#f59e0b'; ctx.font = 'bold 9px Segoe UI';
+                ctx.fillText(`Goal: ${absGoal}%`, right - 55, yPos - 4);
+                ctx.restore();
+            }
+        }]
+    });
+
+    const low = projData.filter(e => e.bestAbs < 3).length;
+    const med = projData.filter(e => e.bestAbs >= 3 && e.bestAbs < absGoal).length;
+    const high = projData.filter(e => e.bestAbs >= absGoal).length;
+    if (charts.projDonut) charts.projDonut.destroy();
+    const dCtx = document.getElementById('projDonutChart').getContext('2d');
+    charts.projDonut = new Chart(dCtx, {
+        type: 'doughnut',
+        data: {
+            labels: [`Low (<3%)`, `Medium (3–${absGoal}%)`, `High (≥${absGoal}%)`],
+            datasets: [{
+                data: [low, med, high],
+                backgroundColor: ['rgba(16,185,129,.7)','rgba(245,158,11,.7)','rgba(239,68,68,.7)'],
+                borderColor: ['#10b981','#f59e0b','#ef4444'],
+                borderWidth: 1.5, hoverOffset: 8,
+            }]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false, cutout: '60%',
+            plugins: {
+                legend: { position: 'bottom', labels: { color: '#94a3b8', font: { size: 10 }, padding: 10 } },
+                tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${ctx.parsed} member${ctx.parsed!==1?'s':''}` } }
+            }
+        }
+    });
+
+    const rows = projData.map((emp, i) => {
+        const col = absColorFn(emp.bestAbs, absGoal);
+        const trend = emp.bestAbs < emp.curAbs - 0.01
+            ? `<span style="color:#34d399;font-size:0.72rem;">↓ improving</span>`
+            : `<span style="color:#64748b;font-size:0.72rem;">→ stable</span>`;
+        const riskLabel = emp.bestAbs < 3 ? 'Low' : emp.bestAbs < absGoal ? 'Medium' : 'High';
+        const riskCls = emp.bestAbs < 3 ? 'pill-green' : emp.bestAbs < absGoal ? 'pill-yellow' : 'pill-red';
+        const barW = Math.min(emp.bestAbs, 100);
+        return `<tr>
+            <td style="color:#475569;">${i+1}</td>
+            <td style="font-weight:600;color:#f1f5f9;">${emp.name}</td>
+            <td>${cfg.totalWorkdays||23}</td>
+            <td>${emp.elapsedDays || cfg.elapsedWorkdays || 7}</td>
+            <td style="color:#f87171;font-weight:600;">${emp.absentDays||0}</td>
+            <td>${(emp.tardyMins||0).toFixed(1)}</td>
+            <td>${(emp.undertimeMins||0).toFixed(1)}</td>
+            <td style="color:#60a5fa;">${emp.curAbs.toFixed(2)}%</td>
+            <td style="color:${col};font-weight:700;">${emp.bestAbs.toFixed(2)}%
+                <div class="bar-wrap" style="margin-left:6px;">
+                    <div class="bar-fill" style="width:${barW}%;background:${col};"></div>
+                </div>
+            </td>
+            <td>${trend}</td>
+            <td><span class="pill ${riskCls}">${riskLabel}</span></td>
+        </tr>`;
+    });
+    document.getElementById('projTable').innerHTML = rows.join('');
+}
+
+/* ═══════════════════════════════════════════════════════
+   DATA MODAL
+═══════════════════════════════════════════════════════ */
+function openDataModal() {
+    const cfg = dashData.cfg;
+    document.getElementById('cfgPeriod').value  = dashData.period || 'April 2026';
+    document.getElementById('cfgTotal').value   = cfg.totalWorkdays || 23;
+    document.getElementById('cfgElapsed').value = cfg.elapsedWorkdays || 7;
+    document.getElementById('cfgAbsGoal').value = cfg.absGoal || 5;
+    document.getElementById('cfgQAGoal').value  = cfg.qaGoal || 95;
+    document.getElementById('dataModal').classList.remove('hidden');
+}
+
+function closeDataModal() {
+    document.getElementById('dataModal').classList.add('hidden');
+}
+
+function switchPasteTab(tab) {
+    ['abs','aht','qa','config'].forEach(t => {
+        document.getElementById(`ptab-${t}`).classList.toggle('active', t === tab);
+        document.getElementById(`ppane-${t}`).style.display = t === tab ? 'block' : 'none';
+    });
+}
+
+/* ═══════════════════════════════════════════════════════
+   PARSERS
+═══════════════════════════════════════════════════════ */
+function parseTabSep(text) {
+    const r = Papa.parse(text.trim(), { delimiter: '\t', header: true, skipEmptyLines: true, dynamicTyping: false });
+    if (!r.data || r.data.length < 1 || !r.meta.fields || r.meta.fields.length < 2) {
+        return Papa.parse(text.trim(), { delimiter: ',', header: true, skipEmptyLines: true, dynamicTyping: false });
+    }
+    return r;
+}
+
+function findCol(fields, candidates) {
+    if (!fields) return null;
+    for (const c of candidates) {
+        const f = fields.find(h => h.trim().toLowerCase() === c.toLowerCase());
+        if (f) return f;
+    }
+    for (const c of candidates) {
+        const f = fields.find(h => h.trim().toLowerCase().includes(c.toLowerCase().split(' ')[0]));
+        if (f) return f;
+    }
+    return null;
+}
+
+function isAprilDate(dateStr) {
+    if (!dateStr) return false;
+    const s = dateStr.toString().trim();
+    return s.startsWith('4/') || s.startsWith('04/') || s.toLowerCase().startsWith('apr');
+}
+
+function previewAbs() {
+    const raw = document.getElementById('absText').value.trim();
+    if (!raw) { document.getElementById('absInfo').textContent = ''; return; }
+    const r = parseTabSep(raw);
+    if (!r.data || !r.meta.fields) { document.getElementById('absInfo').textContent = '⚠️ Could not parse.'; return; }
+    const dc = findCol(r.meta.fields, ['Date','date']);
+    const aprilRows = dc ? r.data.filter(row => isAprilDate(row[dc])) : r.data;
+    document.getElementById('absInfo').textContent = `${r.meta.fields.length} columns · ${r.data.length} total rows · ${aprilRows.length} April rows`;
+}
+
+function previewAHT() {
+    const raw = document.getElementById('ahtText').value.trim();
+    if (!raw) { document.getElementById('ahtInfo').textContent = ''; return; }
+    const r = parseTabSep(raw);
+    if (!r.data || !r.meta.fields) { document.getElementById('ahtInfo').textContent = '⚠️ Could not parse.'; return; }
+    document.getElementById('ahtInfo').textContent = `${r.meta.fields.length} columns · ${r.data.length} rows`;
+}
+
+function previewQA() {
+    const raw = document.getElementById('qaText').value.trim();
+    if (!raw) { document.getElementById('qaInfo').textContent = ''; return; }
+    const r = parseTabSep(raw);
+    if (!r.data || !r.meta.fields) { document.getElementById('qaInfo').textContent = '⚠️ Could not parse.'; return; }
+    const dc = findCol(r.meta.fields, ['Evaluation Date','Date','evaluation date']);
+    const aprilRows = dc ? r.data.filter(row => isAprilDate(row[dc])) : r.data;
+    document.getElementById('qaInfo').textContent = `${r.data.length} total rows · ${aprilRows.length} April rows detected`;
+}
+
+/* ═══════════════════════════════════════════════════════
+   IMPORT & SAVE
+═══════════════════════════════════════════════════════ */
+function importAndSave() {
+    dashData.period = document.getElementById('cfgPeriod').value || 'April 2026';
+    dashData.cfg = {
+        totalWorkdays:   parseInt(document.getElementById('cfgTotal').value)     || 23,
+        elapsedWorkdays: parseInt(document.getElementById('cfgElapsed').value)   || 7,
+        absGoal:         parseFloat(document.getElementById('cfgAbsGoal').value) || 5,
+        qaGoal:          parseFloat(document.getElementById('cfgQAGoal').value)  || 95,
+    };
+
+    let messages = [];
+
+    // ── Absenteeism ──
+    const absRaw = document.getElementById('absText').value.trim();
+    if (absRaw) {
+        const r = parseTabSep(absRaw);
+        if (r.data && r.meta.fields) {
+            const nameCol  = findCol(r.meta.fields, ['Complete_Name','Name','Employee','complete_name']);
+            const dateCol  = findCol(r.meta.fields, ['Date','date']);
+            const absCol   = findCol(r.meta.fields, ['Absence%','Absence %','absence%']);
+            const tardyCol = findCol(r.meta.fields, ['Tardy in Minutes','Tardy_in_Minutes','tardy in minutes']);
+            const underCol = findCol(r.meta.fields, ['Undertime in Minutes','Undertime_in_Minutes','undertime in minutes']);
+
+            if (nameCol) {
+                Object.values(dashData.employees).forEach(e => {
+                    e.absentDays = 0; e.tardyMins = 0; e.undertimeMins = 0; e.elapsedDays = 0;
+                });
+
+                const empAgg = {};
+                r.data.forEach(row => {
+                    if (dateCol && !isAprilDate(row[dateCol])) return;
+                    const name = (row[nameCol] || '').toString().trim();
+                    if (!name) return;
+                    const key = name.toLowerCase();
+                    if (!empAgg[key]) empAgg[key] = { name, absent: 0, tardy: 0, under: 0, rows: 0 };
+                    empAgg[key].rows++;
+                    if (absCol) {
+                        const v = parseFloat((row[absCol]||'0').toString().replace('%','').trim()) || 0;
+                        if (v >= 100) empAgg[key].absent++;
+                    }
+                    if (tardyCol) empAgg[key].tardy += parseFloat(row[tardyCol]||0) || 0;
+                    if (underCol) empAgg[key].under += parseFloat(row[underCol]||0) || 0;
+                });
+
+                let matched = 0;
+                Object.values(empAgg).forEach(agg => {
+                    const empId = Object.keys(dashData.employees).find(id =>
+                        dashData.employees[id].name.toLowerCase() === agg.name.toLowerCase()
+                    );
+                    if (empId) {
+                        dashData.employees[empId].absentDays    = agg.absent;
+                        dashData.employees[empId].tardyMins     = agg.tardy;
+                        dashData.employees[empId].undertimeMins = agg.under;
+                        dashData.employees[empId].elapsedDays   = agg.rows;
+                        matched++;
+                    }
+                });
+                messages.push(`📅 Absenteeism: ${matched} employees updated`);
+            }
+        }
+    }
+
+    // ── AHT ──
+    const ahtRaw = document.getElementById('ahtText').value.trim();
+    if (ahtRaw) {
+        const r = parseTabSep(ahtRaw);
+        if (r.data && r.meta.fields) {
+            const wdidCol  = findCol(r.meta.fields, ['WDID','wdid','ID','id']);
+            const emailCol = findCol(r.meta.fields, ['AGENT EMAIL','Agent Email','agent email','Email','email']);
+            const ahtCol   = findCol(r.meta.fields, ['AHT in Min','AHT In Min','aht in min','AHTMin','AHT (min)','AHT in Minutes']);
+
+            let matched = 0;
+            r.data.forEach(row => {
+                const ahtVal = parseFloat(row[ahtCol] || 0) || 0;
+                if (!ahtVal) return;
+
+                let empId = null;
+                if (wdidCol) {
+                    const wdid = (row[wdidCol] || '').toString().trim();
+                    if (BY_ID[wdid]) empId = wdid;
+                }
+                if (!empId && emailCol) {
+                    const email = (row[emailCol] || '').toString().trim().toLowerCase();
+                    if (EMAIL_MAP[email]) empId = EMAIL_MAP[email];
+                }
+
+                if (empId && dashData.employees[empId]) {
+                    dashData.employees[empId].ahtActual = ahtVal;
+                    matched++;
+                }
+            });
+            messages.push(`⏱️ AHT: ${matched} employees updated`);
+        }
+    }
+
+    // ── QA ──
+    const qaRaw = document.getElementById('qaText').value.trim();
+    if (qaRaw) {
+        const r = parseTabSep(qaRaw);
+        if (r.data && r.meta.fields) {
+            const dateCol  = findCol(r.meta.fields, ['Evaluation Date','Date','evaluation date']);
+            const agentCol = findCol(r.meta.fields, ['Agent','agent','Agent Name','Employee']);
+            const scoreCol = findCol(r.meta.fields, ['Score','score','QA Score','Result Score']);
+
+            if (agentCol && scoreCol) {
+                const qaAgg = {};
+                r.data.forEach(row => {
+                    if (dateCol && !isAprilDate(row[dateCol])) return;
+                    const agentName = (row[agentCol] || '').toString().trim();
+                    if (!agentName) return;
+                    const score = parseFloat(row[scoreCol] || 0) || 0;
+                    if (!score) return;
+                    const key = agentName.toLowerCase();
+                    if (!qaAgg[key]) qaAgg[key] = { name: agentName, scores: [] };
+                    qaAgg[key].scores.push(score);
+                });
+
+                Object.values(dashData.employees).forEach(e => { e.qaActual = null; });
+
+                let matched = 0;
+                Object.values(qaAgg).forEach(agg => {
+                    const key = agg.name.toLowerCase();
+                    let empId = null;
+
+                    if (BY_FNAME_LOWER[key]) {
+                        empId = BY_FNAME_LOWER[key].id;
+                    }
+
+                    if (!empId) {
+                        for (const [rKey, rVal] of Object.entries(BY_NAME_LOWER)) {
+                            const parts = rKey.split(',').map(s => s.trim());
+                            if (parts.length >= 2) {
+                                const lastName = parts[0].toLowerCase();
+                                const firstName = parts[1].toLowerCase();
+                                if (key.includes(lastName) && key.includes(firstName.split(' ')[0])) {
+                                    empId = rVal.id;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+
+                    if (empId && dashData.employees[empId]) {
+                        const avg = agg.scores.reduce((s, v) => s + v, 0) / agg.scores.length;
+                        dashData.employees[empId].qaActual = avg;
+                        matched++;
+                    }
+                });
+                messages.push(`✅ QA: ${matched} employees updated`);
+            }
+        }
+    }
+
+    saveData().then(() => {
+        renderAll();
+        closeDataModal();
+        toast(messages.length > 0 ? messages.join(' · ') : '✅ Config saved.');
+    });
+}
+
+/* ═══════════════════════════════════════════════════════
+   EXPORT
+═══════════════════════════════════════════════════════ */
+function exportCSV() {
+    const emps = Object.values(dashData.employees);
+    const scored = getScored(emps);
+    const header = ['Employee','LOB','Absent Days','Tardy (min)','Undertime (min)',
+                    'AHT Actual','AHT Goal','QA Actual',
+                    'Current Abs %','Abs Attainment','Abs Score',
+                    'AHT Attainment','AHT Score',
+                    'QA Attainment','QA Score','Overall Score','Status',
+                    'Best-Case EOMonth Abs %'];
+    const rows = scored.map(emp => [
+        emp.name, emp.lob, emp.absentDays||0, (emp.tardyMins||0).toFixed(1), (emp.undertimeMins||0).toFixed(1),
+        emp.ahtActual != null ? emp.ahtActual.toFixed(3) : 'N/A',
+        emp.ahtGoal,
+        emp.qaActual != null ? emp.qaActual.toFixed(2)+'%' : 'N/A',
+        emp.curAbs.toFixed(2)+'%',
+        (emp.absAtt*100).toFixed(2)+'%', emp.absScore.toFixed(2)+'%',
+        (emp.ahtAtt*100).toFixed(2)+'%', emp.ahtScore.toFixed(2)+'%',
+        (emp.qaAtt*100).toFixed(2)+'%', emp.qaScore.toFixed(2)+'%',
+        emp.total.toFixed(2)+'%',
+        isPassing(emp.total) ? 'PASS' : 'FAIL',
+        emp.bestAbs.toFixed(2)+'%'
+    ]);
+    const csv = [header, ...rows].map(r => r.map(v => `"${v}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    window.fs.downloadFile(blob, `Team_Charles_Scorecard_${dashData.period||'April2026'}.csv`);
+    toast('⬇️ CSV exported!');
+}
+
+/* ═══════════════════════════════════════════════════════
+   TOAST
+═══════════════════════════════════════════════════════ */
+function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    setTimeout(() => el.classList.remove('show'), 3200);
+}
+
+/* ═══════════════════════════════════════════════════════
+   POLLING — 5 second refresh
+═══════════════════════════════════════════════════════ */
+setInterval(async () => {
+    try {
+        const saved = await window.db.get(DB_KEY);
+        if (saved && saved.lastUpdated && dashData.lastUpdated !== saved.lastUpdated) {
+            dashData = saved;
+            ROSTER.forEach(r => {
+                if (!dashData.employees[r.id]) {
+                    dashData.employees[r.id] = {
+                        id: r.id, name: r.name, lob: r.lob, ahtGoal: r.ahtGoal,
+                        absentDays: 0, tardyMins: 0, undertimeMins: 0, elapsedDays: 0,
+                        ahtActual: null, qaActual: null,
+                    };
+                }
+            });
+            updateHeader();
+            renderAll();
+        }
+    } catch(e) {}
+}, 5000);
+
+/* INIT */
+loadData();
+</script>
+</body>
+</html>
